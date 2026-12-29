@@ -1,65 +1,29 @@
-
-* {
-  box-sizing: border-box;
-}
-
-body {
-  margin: 0;
-  background: #10131b;
-  color: white;
-  font-family: Arial, sans-serif;
-}
-
-header {
-  padding: 18px;
-  background: #1b2030;
-}
-
-header h2 {
-  margin: 0 0 5px;
-}
-
-header span, #status {
-  color: #aab3c5;
-}
-
-main {
-  padding: 15px;
-}
-
-#viewport {
-  width: 100%;
-  height: 55vh;
-  min-height: 280px;
-  background: #20283a;
-  border-radius: 12px;
-  overflow: hidden;
-}
-
-.controls {
-  display: flex;
-  gap: 8px;
-  margin-top: 15px;
-}
-
-button {
-  flex: 1;
-  padding: 13px 5px;
-  border: 0;
-  border-radius: 8px;
-  background: #5269db;
-  color: white;
-  font-weight: bold;
-}
-
-.timeline {
-  margin-top: 22px;
-}
-
-.timeline input {
-  width: 100%;
-}
-
-#status {
-  font-size: 13px;
+*{box-sizing:border-box}
+body{margin:0;background:#10131b;color:#fff;font-family:Arial,sans-serif}
+header{padding:12px 15px;background:#1b2030}
+header h2{margin:0 0 3px;font-size:20px}
+header span,#status{color:#aab3c5;font-size:13px}
+main{padding:0 12px 24px}
+.stage{position:sticky;top:0;z-index:2;background:#10131b;padding:10px 0}
+#viewport{height:42vh;min-height:220px;border-radius:12px;overflow:hidden;background:#20283a}
+.controls,.row{display:flex;gap:8px;margin-top:10px}
+.row>*{flex:1;min-width:0}
+button,select,input[type=number]{min-height:44px;border:0;border-radius:8px;font-size:15px}
+button{flex:1;background:#5269db;color:#fff;font-weight:bold}
+button.alt{background:#2c3448}
+select,input[type=number]{width:100%;margin-top:4px;padding:0 8px;background:#1b2030;color:#fff}
+label{display:block;font-size:13px;color:#aab3c5}
+.panel>label{margin-top:8px}
+input[type=range]{width:100%;height:32px;margin:0;accent-color:#7896db}
+.timeline{margin-top:10px}
+#clock{float:right}
+#marks{position:relative;height:18px;margin:0 8px}
+#marks button{position:absolute;width:16px;height:16px;min-height:0;margin-left:-8px;padding:0;border-radius:50%;background:#ffc857}
+.axis{display:grid;grid-template-columns:52px 1fr 48px;align-items:center;gap:8px;font-size:13px;margin-top:4px}
+@media(max-height:500px){.stage{position:static}}
+@media(min-width:800px){
+  main{display:grid;grid-template-columns:1fr 340px;gap:16px}
+  .stage{align-self:start}
+  #viewport{height:65vh}
+  .panel{padding-top:10px}
 }

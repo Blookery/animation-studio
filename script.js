@@ -1,99 +1,317 @@
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-import * as THREE from
-  'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
-
-const viewport = document.getElementById('viewport');
-
+const $ = id => document.getElementById(id);
+const viewport = $('viewport');
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x20283a);
-
-const camera = new THREE.PerspectiveCamera(
-  45, viewport.clientWidth / viewport.clientHeight, 0.1, 100
-);
-camera.position.set(4, 3, 7);
-camera.lookAt(0, 1, 0);
-
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+camera.position.set(3, 2.6, 6);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setSize(viewport.clientWidth, viewport.clientHeight);
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 viewport.appendChild(renderer.domElement);
+const orbit = new OrbitControls(camera, renderer.domElement);
+orbit.target.set(0, 1.25, 0);
+orbit.minDistance = 2;
+orbit.maxDistance = 20;
+orbit.update();
+orbit.saveState();
 
 scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 2));
-
 const light = new THREE.DirectionalLight(0xffffff, 2);
 light.position.set(4, 8, 5);
 scene.add(light);
-
-const floor = new THREE.Mesh(
-  new THREE.PlaneGeometry(20, 20),
-  new THREE.MeshStandardMaterial({ color: 0x303b50 })
-);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), new THREE.MeshStandardMaterial({ color: 0x303b50 }));
 floor.rotation.x = -Math.PI / 2;
 floor.position.y = -0.05;
-scene.add(floor);
+scene.add(floor, new THREE.GridHelper(20, 20, 0x48557a, 0x3a4560));
 
-const material = new THREE.MeshStandardMaterial({
-  color: 0x7896db
+// ---------- rig ----------
+const bones = {};
+const meshes = [];
+const mat = color => new THREE.MeshStandardMaterial({ color });
+function bone(name, parent, x, y, z) {
+  const g = new THREE.Group();
+  g.name = name;
+  g.position.set(x, y, z);
+  g.userData.rest = g.position.clone();
+  parent.add(g);
+  return (bones[name] = g);
+}
+function box(parent, w, h, d, x, y, z, color = 0x7896db) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color));
+  m.position.set(x, y, z);
+  parent.add(m);
+  return m;
+}
+function skin(name, ...args) {
+  const m = box(bones[name], ...args);
+  m.userData.bone = name;
+  meshes.push(m);
+}
+
+bone('root', scene, 0, 0, 0);
+bone('body', bones.root, 0, 0.95, 0);
+bone('head', bones.body, 0, 1.07, 0);
+skin('body', 0.8, 1, 0.4, 0, 0.55, 0);
+skin('head', 0.55, 0.55, 0.55, 0, 0.28, 0);
+box(bones.head, 0.3, 0.07, 0.02, 0, 0.33, 0.285, 0x10131b); // visor shows facing
+for (const [side, s] of [['left', -1], ['right', 1]]) {
+  bone(side + 'Shoulder', bones.body, s * 0.54, 0.92, 0);
+  bone(side + 'Elbow', bones[side + 'Shoulder'], 0, -0.45, 0);
+  bone(side + 'Wrist', bones[side + 'Elbow'], 0, -0.42, 0);
+  skin(side + 'Shoulder', 0.25, 0.43, 0.25, 0, -0.22, 0);
+  skin(side + 'Elbow', 0.22, 0.4, 0.22, 0, -0.21, 0, 0x8ca8e8);
+  skin(side + 'Wrist', 0.2, 0.2, 0.2, 0, -0.09, 0, 0xffc857);
+  bone(side + 'Hip', bones.root, s * 0.22, 0.9, 0);
+  bone(side + 'Knee', bones[side + 'Hip'], 0, -0.42, 0);
+  bone(side + 'Ankle', bones[side + 'Knee'], 0, -0.4, 0);
+  skin(side + 'Hip', 0.3, 0.41, 0.3, 0, -0.21, 0);
+  skin(side + 'Knee', 0.27, 0.39, 0.27, 0, -0.2, 0, 0x8ca8e8);
+  skin(side + 'Ankle', 0.3, 0.12, 0.45, 0, -0.07, 0.08, 0x5269db);
+}
+const names = Object.keys(bones);
+const label = n => n.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
+
+// ---------- weapons (parented to the wrist, so they follow the hand) ----------
+// each entry: [width, height, depth, y, z, colour]; they point forward along +z
+const weapons = {
+  none: [],
+  sword: [[.08,.08,.3,0,0,0x6b4a2f], [.34,.08,.06,0,.17,0xffc857], [.05,.14,.9,0,.65,0xdfe6f2]],
+  axe: [[.07,.07,.9,0,.3,0x6b4a2f], [.08,.4,.25,.1,.65,0xc3ccda]],
+  blaster: [[.12,.16,.4,0,.1,0x333b4d], [.07,.07,.35,.03,.45,0x9aa6bd], [.04,.04,.05,.03,.65,0x58f0ff]],
+  staff: [[.07,.07,1.5,0,.25,0x6b4a2f], [.18,.18,.18,0,1.05,0x58f0ff]],
+};
+function equip(side, kind) {
+  const wrist = bones[side + 'Wrist'];
+  const old = wrist.getObjectByName('weapon');
+  if (old) wrist.remove(old);
+  const g = new THREE.Group();
+  g.name = 'weapon';
+  g.position.y = -0.1;
+  for (const [w, h, d, y, z, c] of weapons[kind]) box(g, w, h, d, 0, y, z, c);
+  wrist.add(g);
+}
+
+// ---------- animation data ----------
+let duration = 2, interp = 'smooth', tracks = {};
+let time = 0, playing = false, selected = 'leftShoulder';
+const EPS = 0.02;
+const rest = n => ({ r: [0, 0, 0], p: n === 'root' ? [0, 0, 0] : undefined });
+const copy = k => ({ r: [...k.r], p: k.p && [...k.p] });
+
+function demo() { // the original swing, rebuilt as keyframes
+  const wave = (n, f) => tracks[n] = [0, 1, 0, -1, 0].map((s, i) => ({ t: i * duration / 4, r: f(s) }));
+  wave('leftShoulder', s => [0, 0, -18 + s * 14]);
+  wave('rightShoulder', s => [0, 0, 18 - s * 14]);
+  wave('leftHip', s => [s * 17, 0, 0]);
+  wave('rightHip', s => [-s * 17, 0, 0]);
+  wave('body', s => [0, 0, s * 4.6]);
+  wave('head', s => [0, s * 4.6, 0]);
+}
+
+const closed = k => k.length > 2 && k[0].t < EPS && duration - k.at(-1).t < EPS &&
+  String([k[0].r, k[0].p]) === String([k.at(-1).r, k.at(-1).p]);
+
+function sample(name, t) {
+  const k = tracks[name];
+  if (!k || !k.length) return rest(name);
+  if (t <= k[0].t) return copy(k[0]);
+  if (t >= k.at(-1).t) return copy(k.at(-1));
+  const i = k.findIndex(key => key.t > t) - 1, a = k[i], b = k[i + 1];
+  const span = b.t - a.t, u = (t - a.t) / span, loop = closed(k);
+  const prev = k[i - 1] || (loop ? { ...k.at(-2), t: k.at(-2).t - duration } : null);
+  const next = k[i + 2] || (loop ? { ...k[1], t: k[1].t + duration } : null);
+  const mix = ch => a[ch].map((v, j) => {
+    const w = b[ch][j];
+    if (interp === 'step') return v;
+    if (interp === 'linear') return v + (w - v) * u;
+    const m0 = prev ? (w - prev[ch][j]) / (b.t - prev.t) * span : 0;
+    const m1 = next ? (next[ch][j] - v) / (next.t - a.t) * span : 0;
+    const u2 = u * u, u3 = u2 * u;
+    return (2*u3 - 3*u2 + 1) * v + (u3 - 2*u2 + u) * m0 + (3*u2 - 2*u3) * w + (u3 - u2) * m1;
+  });
+  return { r: mix('r'), p: a.p && mix('p') };
+}
+
+function pose() {
+  for (const n of names) {
+    const { r, p } = sample(n, time);
+    bones[n].rotation.set(...r.map(THREE.MathUtils.degToRad));
+    if (p) bones[n].position.copy(bones[n].userData.rest).add(new THREE.Vector3(...p));
+  }
+}
+
+const keyAt = (n, t) => (tracks[n] || []).find(k => Math.abs(k.t - t) < EPS);
+function setKey(n, value) {
+  const k = tracks[n] ||= [];
+  const loop = closed(k);
+  if (!k.length && time > EPS) k.push({ t: 0, ...rest(n) });
+  const found = keyAt(n, time);
+  if (found) Object.assign(found, copy(value));
+  else k.push({ t: time, ...copy(value) });
+  k.sort((a, b) => a.t - b.t);
+  // editing either end of a looping track keeps the loop seamless
+  if (loop && (time < EPS || duration - time < EPS)) for (const end of [k[0], k.at(-1)]) Object.assign(end, copy(value));
+}
+
+// ---------- interface ----------
+const say = text => $('status').textContent = text;
+const sliders = [];
+for (const [ch, i, text, max] of [['r',0,'Rot X',180], ['r',1,'Rot Y',180], ['r',2,'Rot Z',180], ['p',0,'Move X',3], ['p',1,'Move Y',3], ['p',2,'Move Z',3]]) {
+  const row = document.createElement('label');
+  row.className = 'axis';
+  row.innerHTML = `${text}<input type="range" min="${-max}" max="${max}" step="${ch === 'r' ? 1 : 0.05}"><output></output>`;
+  $('sliders').appendChild(row);
+  const input = row.querySelector('input');
+  input.oninput = () => {
+    playing = false;
+    const value = sample(selected, time);
+    value[ch][i] = Number(input.value);
+    setKey(selected, value);
+    refresh();
+  };
+  sliders.push({ ch, i, row, input, out: row.querySelector('output') });
+}
+
+function syncValues() {
+  const value = sample(selected, time);
+  for (const s of sliders) {
+    s.row.style.display = value[s.ch] ? '' : 'none';
+    if (!value[s.ch]) continue;
+    s.input.value = value[s.ch][s.i];
+    s.out.value = +value[s.ch][s.i].toFixed(s.ch === 'r' ? 0 : 2);
+  }
+  $('timeline').value = time / duration * 100;
+  $('clock').value = `${time.toFixed(2)} / ${duration.toFixed(2)} s`;
+}
+
+function marks() {
+  $('marks').replaceChildren(...(tracks[selected] || []).map(k => {
+    const b = document.createElement('button');
+    b.style.left = k.t / duration * 100 + '%';
+    b.setAttribute('aria-label', `Key at ${k.t.toFixed(2)} seconds`);
+    b.onclick = () => { playing = false; time = k.t; refresh(); };
+    return b;
+  }));
+}
+
+function refresh() { pose(); syncValues(); marks(); }
+
+function select(n) {
+  selected = $('bone').value = n;
+  for (const m of meshes) m.material.emissive.set(m.userData.bone === n ? 0x553300 : 0);
+  refresh();
+}
+
+for (const n of names) $('bone').add(new Option(label(n), n));
+$('bone').onchange = e => select(e.target.value);
+for (const [id, side] of [['weaponL', 'left'], ['weaponR', 'right']]) {
+  for (const w of Object.keys(weapons)) $(id).add(new Option(label(w), w));
+  $(id).onchange = e => equip(side, e.target.value);
+}
+
+$('play').onclick = () => playing = true;
+$('pause').onclick = () => { playing = false; refresh(); };
+$('restart').onclick = () => { playing = false; time = 0; refresh(); };
+$('view').onclick = () => orbit.reset();
+$('timeline').oninput = e => {
+  playing = false;
+  time = e.target.value / 100 * duration;
+  pose(); syncValues();
+};
+$('addKey').onclick = () => { playing = false; setKey(selected, sample(selected, time)); refresh(); say('Key added for ' + label(selected)); };
+$('delKey').onclick = () => {
+  const k = keyAt(selected, time);
+  if (!k) return say('No key here. Tap a yellow dot first.');
+  tracks[selected].splice(tracks[selected].indexOf(k), 1);
+  refresh();
+  say('Key deleted');
+};
+function setDuration(d) { // stretches all keys to the new length
+  const s = d / duration;
+  for (const k of Object.values(tracks).flat()) k.t *= s;
+  time *= s;
+  duration = d;
+}
+$('duration').onchange = e => {
+  setDuration(Math.min(60, Math.max(0.2, Number(e.target.value) || duration)));
+  e.target.value = duration;
+  refresh();
+};
+$('interp').onchange = e => { interp = e.target.value; refresh(); };
+
+// tap a body part to select it (drags are left to the camera)
+let down;
+renderer.domElement.addEventListener('pointerdown', e => down = e.isPrimary ? [e.clientX, e.clientY] : null);
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+  const box = renderer.domElement.getBoundingClientRect();
+  const ray = new THREE.Raycaster();
+  ray.setFromCamera(new THREE.Vector2((e.clientX - box.left) / box.width * 2 - 1, 1 - (e.clientY - box.top) / box.height * 2), camera);
+  const hit = ray.intersectObjects(meshes, false)[0];
+  if (hit) select(hit.object.userData.bone);
 });
 
-function part(w, h, d, x, y, z) {
-  const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(w, h, d), material
-  );
-  mesh.position.set(x, y, z);
-  scene.add(mesh);
-  return mesh;
-}
-
-const body = part(0.8, 1, 0.4, 0, 1.5, 0);
-const head = part(0.55, 0.55, 0.55, 0, 2.3, 0);
-const leftArm = part(0.25, 0.85, 0.25, -0.6, 1.5, 0);
-const rightArm = part(0.25, 0.85, 0.25, 0.6, 1.5, 0);
-const leftLeg = part(0.3, 0.85, 0.3, -0.22, 0.45, 0);
-const rightLeg = part(0.3, 0.85, 0.3, 0.22, 0.45, 0);
-
-const parts = [body, head, leftArm, rightArm, leftLeg, rightLeg];
-
-let playing = false;
-let time = 0;
-const duration = 2;
-
-function animate(t) {
-  requestAnimationFrame(animate);
-
-  if (playing) time = (time + 0.016) % duration;
-
-  const p = time / duration;
-  const swing = Math.sin(p * Math.PI * 2);
-
-  leftArm.rotation.z = swing * 0.5;
-  rightArm.rotation.z = -swing * 0.5;
-  leftLeg.rotation.x = swing * 0.3;
-  rightLeg.rotation.x = -swing * 0.3;
-  body.rotation.z = swing * 0.08;
-  head.rotation.y = Math.sin(p * Math.PI * 2) * 0.08;
-
-  document.getElementById('timeline').value = p * 100;
-  renderer.render(scene, camera);
-}
-
-document.getElementById('play').onclick = () => playing = true;
-document.getElementById('pause').onclick = () => playing = false;
-document.getElementById('restart').onclick = () => {
-  playing = false;
-  time = 0;
+// ---------- JSON ----------
+$('export').onclick = () => {
+  const data = { version: 1, duration, interpolation: interp, weapons: { left: $('weaponL').value, right: $('weaponR').value }, tracks };
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+  a.download = 'animation.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  say('Exported animation.json');
+};
+$('import').onclick = () => $('file').click();
+const triple = v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
+$('file').onchange = async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const d = JSON.parse(await file.text());
+    if (!(d.duration >= 0.2 && d.duration <= 60) || !d.tracks) throw new Error('not an animation file');
+    const next = {};
+    for (const n of names) {
+      if (!d.tracks[n]) continue;
+      next[n] = d.tracks[n].map(k => {
+        if (!Number.isFinite(k.t) || k.t < 0 || k.t > d.duration + EPS || !triple(k.r) || (n === 'root' && !triple(k.p))) throw new Error('bad key in ' + n);
+        return { t: k.t, r: [...k.r], p: n === 'root' ? [...k.p] : undefined };
+      }).sort((a, b) => a.t - b.t);
+    }
+    playing = false; time = 0; tracks = next; duration = d.duration;
+    interp = ['linear', 'step'].includes(d.interpolation) ? d.interpolation : 'smooth';
+    $('duration').value = duration; $('interp').value = interp;
+    for (const [id, side] of [['weaponL', 'left'], ['weaponR', 'right']]) {
+      const w = d.weapons?.[side];
+      $(id).value = Object.hasOwn(weapons, w) ? w : 'none';
+      equip(side, $(id).value);
+    }
+    refresh();
+    say('Imported ' + file.name);
+  } catch (err) {
+    say('Import failed: ' + err.message);
+  }
+  e.target.value = '';
 };
 
-document.getElementById('timeline').oninput = e => {
-  playing = false;
-  time = Number(e.target.value) / 100 * duration;
-};
-
-window.addEventListener('resize', () => {
-  camera.aspect = viewport.clientWidth / viewport.clientHeight;
+// ---------- loop ----------
+new ResizeObserver(() => {
+  const w = viewport.clientWidth, h = viewport.clientHeight;
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  renderer.setSize(viewport.clientWidth, viewport.clientHeight);
-});
+}).observe(viewport);
 
-document.getElementById('status').textContent = 'Studio ready';
-animate();
+demo();
+$('weaponR').value = 'sword';
+equip('right', 'sword');
+select(selected);
+say('Studio ready. Tap a body part, then drag its sliders.');
+
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.1);
+  if (playing) { time = (time + dt) % duration; pose(); syncValues(); }
+  renderer.render(scene, camera);
+});

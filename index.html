@@ -1,32 +1,43 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AI Animation Studio</title>
-  <link rel="stylesheet" href="style.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Animation Studio</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head>
 <body>
-  <header>
-    <h2>AI Animation Studio</h2>
-    <span>3D Preview Environment</span>
-  </header>
-
-  <main>
+<header><h2>AI Animation Studio</h2><span>Character animation editor</span></header>
+<main>
+  <div class="stage">
     <div id="viewport"></div>
     <section class="controls">
-      <button id="play">Play</button>
-      <button id="pause">Pause</button>
-      <button id="restart">Restart</button>
+      <button id="play">Play</button><button id="pause">Pause</button><button id="restart">Restart</button><button id="view" class="alt">Reset view</button>
     </section>
     <section class="timeline">
-      <label>Animation Timeline</label>
-      <input id="timeline" type="range" min="0" max="100" value="0">
+      <label for="timeline">Animation Timeline <output id="clock"></output></label>
+      <div id="marks"></div>
+      <input id="timeline" type="range" min="0" max="100" step="0.1" value="0">
     </section>
-    <p id="status">Loading animation studio...</p>
-  </main>
-
-  <script type="module" src="script.js"></script>
+  </div>
+  <div class="panel">
+    <label>Bone <select id="bone"></select></label>
+    <div id="sliders"></div>
+    <div class="row"><button id="addKey">Add key</button><button id="delKey" class="alt">Delete key</button></div>
+    <div class="row">
+      <label>Duration (s) <input id="duration" type="number" min="0.2" max="60" step="0.1" value="2"></label>
+      <label>Interpolation <select id="interp"><option value="smooth">Smooth</option><option value="linear">Linear</option><option value="step">Step</option></select></label>
+    </div>
+    <div class="row">
+      <label>Left hand <select id="weaponL"></select></label>
+      <label>Right hand <select id="weaponR"></select></label>
+    </div>
+    <div class="row"><button id="export" class="alt">Export JSON</button><button id="import" class="alt">Import JSON</button></div>
+    <input id="file" type="file" accept=".json,application/json" hidden>
+    <p id="status" role="status">Loading animation studio... If this stays, check your connection.</p>
+  </div>
+</main>
+<script type="module" src="script.js"></script>
 </body>
 </html>
