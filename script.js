@@ -50,25 +50,28 @@ function skin(name, ...args) {
   meshes.push(m);
 }
 
+// Minecraft proportions: 1 pixel = 0.075 units, 32 pixels tall
+const SKIN = 0xd9a178, HAIR = 0x2b2233, SHIRT = 0x4f9d5a, PANTS = 0x3b4252, BOOT = 0x23262f;
 bone('root', scene, 0, 0, 0);
-bone('body', bones.root, 0, 0.95, 0);
-bone('head', bones.body, 0, 1.07, 0);
-skin('body', 0.8, 1, 0.4, 0, 0.55, 0);
-skin('head', 0.55, 0.55, 0.55, 0, 0.28, 0);
-box(bones.head, 0.3, 0.07, 0.02, 0, 0.33, 0.285, 0x10131b); // visor shows facing
+bone('body', bones.root, 0, 0.9, 0);
+bone('head', bones.body, 0, 0.9, 0);
+skin('body', 0.6, 0.9, 0.3, 0, 0.45, 0, SHIRT);
+skin('head', 0.6, 0.6, 0.6, 0, 0.3, 0, SKIN);
+box(bones.head, 0.615, 0.15, 0.615, 0, 0.535, 0, HAIR);
+box(bones.head, 0.615, 0.45, 0.08, 0, 0.3, -0.27, HAIR);
+for (const x of [-0.14, 0.14]) box(bones.head, 0.14, 0.075, 0.02, x, 0.27, 0.305, 0x1b1e28); // eyes show facing
+box(bones.head, 0.2, 0.05, 0.02, 0, 0.12, 0.305, 0x8a4f3d);
 for (const [side, s] of [['left', -1], ['right', 1]]) {
-  bone(side + 'Shoulder', bones.body, s * 0.54, 0.92, 0);
-  bone(side + 'Elbow', bones[side + 'Shoulder'], 0, -0.45, 0);
-  bone(side + 'Wrist', bones[side + 'Elbow'], 0, -0.42, 0);
-  skin(side + 'Shoulder', 0.25, 0.43, 0.25, 0, -0.22, 0);
-  skin(side + 'Elbow', 0.22, 0.4, 0.22, 0, -0.21, 0, 0x8ca8e8);
-  skin(side + 'Wrist', 0.2, 0.2, 0.2, 0, -0.09, 0, 0xffc857);
-  bone(side + 'Hip', bones.root, s * 0.22, 0.9, 0);
-  bone(side + 'Knee', bones[side + 'Hip'], 0, -0.42, 0);
+  bone(side + 'Shoulder', bones.body, s * 0.455, 0.75, 0);
+  bone(side + 'Elbow', bones[side + 'Shoulder'], 0, -0.3, 0);
+  bone(side + 'Wrist', bones[side + 'Elbow'], 0, -0.3, 0);
+  skin(side + 'Shoulder', 0.3, 0.3, 0.3, 0, 0, 0, SHIRT);
+  skin(side + 'Shoulder', 0.295, 0.6, 0.295, 0, -0.45, 0, SKIN);
+  bone(side + 'Hip', bones.root, s * 0.151, 0.9, 0);
+  bone(side + 'Knee', bones[side + 'Hip'], 0, -0.45, 0);
   bone(side + 'Ankle', bones[side + 'Knee'], 0, -0.4, 0);
-  skin(side + 'Hip', 0.3, 0.41, 0.3, 0, -0.21, 0);
-  skin(side + 'Knee', 0.27, 0.39, 0.27, 0, -0.2, 0, 0x8ca8e8);
-  skin(side + 'Ankle', 0.3, 0.12, 0.45, 0, -0.07, 0.08, 0x5269db);
+  skin(side + 'Hip', 0.298, 0.72, 0.298, 0, -0.36, 0, PANTS);
+  skin(side + 'Hip', 0.3, 0.18, 0.3, 0, -0.81, 0, BOOT);
 }
 const names = Object.keys(bones);
 const label = n => n.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
@@ -97,8 +100,8 @@ function equip(side, kind) {
 let duration = 2, interp = 'smooth', tracks = {};
 let time = 0, playing = false, selected = 'leftShoulder';
 const EPS = 0.02;
-const rest = n => ({ r: [0, 0, 0], p: n === 'root' ? [0, 0, 0] : undefined });
-const copy = k => ({ r: [...k.r], p: k.p && [...k.p] });
+const rest = n => ({ r: [0, 0, 0], p: [0, 0, 0] });
+const copy = k => ({ r: [...k.r], p: [...(k.p || [0, 0, 0])] });
 
 function demo() { // the original swing, rebuilt as keyframes
   const wave = (n, f) => tracks[n] = [0, 1, 0, -1, 0].map((s, i) => ({ t: i * duration / 4, r: f(s) }));
@@ -122,16 +125,17 @@ function sample(name, t) {
   const span = b.t - a.t, u = (t - a.t) / span, loop = closed(k);
   const prev = k[i - 1] || (loop ? { ...k.at(-2), t: k.at(-2).t - duration } : null);
   const next = k[i + 2] || (loop ? { ...k[1], t: k[1].t + duration } : null);
-  const mix = ch => a[ch].map((v, j) => {
-    const w = b[ch][j];
+  const val = (k, ch) => k[ch] || [0, 0, 0];
+  const mix = ch => val(a, ch).map((v, j) => {
+    const w = val(b, ch)[j];
     if (interp === 'step') return v;
     if (interp === 'linear') return v + (w - v) * u;
-    const m0 = prev ? (w - prev[ch][j]) / (b.t - prev.t) * span : 0;
-    const m1 = next ? (next[ch][j] - v) / (next.t - a.t) * span : 0;
+    const m0 = prev ? (w - val(prev, ch)[j]) / (b.t - prev.t) * span : 0;
+    const m1 = next ? (val(next, ch)[j] - v) / (next.t - a.t) * span : 0;
     const u2 = u * u, u3 = u2 * u;
     return (2*u3 - 3*u2 + 1) * v + (u3 - 2*u2 + u) * m0 + (3*u2 - 2*u3) * w + (u3 - u2) * m1;
   });
-  return { r: mix('r'), p: a.p && mix('p') };
+  return { r: mix('r'), p: mix('p') };
 }
 
 function pose() {
@@ -161,7 +165,7 @@ const sliders = [];
 for (const [ch, i, text, max] of [['r',0,'Rot X',180], ['r',1,'Rot Y',180], ['r',2,'Rot Z',180], ['p',0,'Move X',3], ['p',1,'Move Y',3], ['p',2,'Move Z',3]]) {
   const row = document.createElement('label');
   row.className = 'axis';
-  row.innerHTML = `${text}<input type="range" min="${-max}" max="${max}" step="${ch === 'r' ? 1 : 0.05}"><output></output>`;
+  row.innerHTML = `${text}<input type="range" min="${-max}" max="${max}" step="${ch === 'r' ? 1 : 0.01}"><output></output>`;
   $('sliders').appendChild(row);
   const input = row.querySelector('input');
   input.oninput = () => {
@@ -204,7 +208,7 @@ function select(n) {
   refresh();
 }
 
-for (const n of names) $('bone').add(new Option(label(n), n));
+for (const n of names.filter(n => !/Elbow|Wrist|Knee|Ankle/.test(n))) $('bone').add(new Option(label(n), n));
 $('bone').onchange = e => select(e.target.value);
 for (const [id, side] of [['weaponL', 'left'], ['weaponR', 'right']]) {
   for (const w of Object.keys(weapons)) $(id).add(new Option(label(w), w));
@@ -275,8 +279,8 @@ $('file').onchange = async e => {
     for (const n of names) {
       if (!d.tracks[n]) continue;
       next[n] = d.tracks[n].map(k => {
-        if (!Number.isFinite(k.t) || k.t < 0 || k.t > d.duration + EPS || !triple(k.r) || (n === 'root' && !triple(k.p))) throw new Error('bad key in ' + n);
-        return { t: k.t, r: [...k.r], p: n === 'root' ? [...k.p] : undefined };
+        if (!Number.isFinite(k.t) || k.t < 0 || k.t > d.duration + EPS || !triple(k.r) || (n === 'root' && !triple(k.p)) || (k.p !== undefined && !triple(k.p))) throw new Error('bad key in ' + n);
+        return { t: k.t, r: [...k.r], p: [...(k.p || [0, 0, 0])] };
       }).sort((a, b) => a.t - b.t);
     }
     playing = false; time = 0; tracks = next; duration = d.duration;
