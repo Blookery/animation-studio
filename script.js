@@ -77,27 +77,39 @@ const names = Object.keys(bones);
 const label = n => n.replace(/([A-Z])/g, ' $1').replace(/^./, c => c.toUpperCase());
 
 // ---------- weapons (parented to the wrist, so they follow the hand) ----------
-// each entry: [width, height, depth, y, z, colour]; they point forward along +z
-const weapons = {
-  none: [],
-  sword: [[.08,.08,.3,0,0,0x6b4a2f], [.34,.08,.06,0,.17,0xffc857], [.05,.14,.9,0,.65,0xdfe6f2]],
-  shield: [[.55,.85,.08,0,.12,0x8a6a45], [.12,.3,.14,0,.12,0xc3ccda]],
-  bow: [[.07,.9,.07,0,.1,0x6b4a2f], [.02,.9,.02,0,0,0xeeeeee]],
-  crossbow: [[.09,.09,.7,0,.25,0x6b4a2f], [.7,.07,.07,0,.55,0x555c66]],
-  food: [[.18,.18,.18,0,.08,0xc9812f]],
-  pickaxe: [[.07,.07,.9,0,.3,0x6b4a2f], [.09,.56,.12,0,.72,0xc3ccda], [.09,.12,.12,.31,.64,0xc3ccda], [.09,.12,.12,-.31,.64,0xc3ccda]],
-  axe: [[.07,.07,.9,0,.3,0x6b4a2f], [.08,.4,.25,.1,.65,0xc3ccda]],
-  blaster: [[.12,.16,.4,0,.1,0x333b4d], [.07,.07,.35,.03,.45,0x9aa6bd], [.04,.04,.05,.03,.65,0x58f0ff]],
-  staff: [[.07,.07,1.5,0,.25,0x6b4a2f], [.18,.18,.18,0,1.05,0x58f0ff]],
+// Flat pixel items, one pixel thick, gripped in the fist and tipped upward like in Minecraft.
+// Picture rows run top to bottom, columns run forward (+z). grip is the [column, row] held in the fist.
+const PX = 0.07;
+const INK = { d: 0x2b2233, w: 0x8a6a45, m: 0xc3ccda, l: 0xeef3fb, g: 0xffc857, f: 0xc9812f, r: 0x8a3b2f };
+const sprites = {
+  sword:   { grip: [2, 2], map: ['....g.........', '....gmmmmmmm..', 'dwwwglllllllll', '....gmmmmmmm..', '....g.........'] },
+  pickaxe: { grip: [2, 3], map: ['.........mm..', '..........ml.', '...........ml', 'wwwwwwwwwwwml', '...........ml', '..........ml.', '.........mm..'] },
+  axe:     { grip: [2, 3], map: ['.........mm.', '........mlll', '........mlll', 'wwwwwwwwwwml', '............', '............', '............'] },
+  food:    { grip: [1, 2], map: ['..r..', '.fff.', 'fffff', '.fff.'] },
 };
+const tilt = { sword: -25, pickaxe: -25, axe: -25 };
+// boxes: [width, height, depth, x, y, z, colour]
+const solids = {
+  shield: [[.6, .9, .07, 0, 0, .16, 0x8a6a45], [.66, .07, .08, 0, .44, .16, 0xc3ccda], [.66, .07, .08, 0, -.44, .16, 0xc3ccda], [.12, .24, .12, 0, 0, .21, 0xc3ccda]],
+  bow: [[.07, .07, .42, 0, -.07, 0, 0x8a6a45], [.07, .07, .2, 0, 0, .3, 0x8a6a45], [.07, .07, .2, 0, 0, -.3, 0x8a6a45], [.07, .07, .14, 0, .07, .45, 0x8a6a45], [.07, .07, .14, 0, .07, -.45, 0x8a6a45], [.015, .015, .9, 0, .12, 0, 0xeef3fb]],
+  crossbow: [[.1, .75, .1, 0, -.2, .05, 0x8a6a45], [.72, .08, .08, 0, -.52, .05, 0x555c66], [.72, .015, .015, 0, -.34, .11, 0xeef3fb]],
+  blaster: [[.12, .16, .4, 0, 0, .1, 0x333b4d], [.07, .07, .35, 0, .03, .45, 0x9aa6bd], [.04, .04, .05, 0, .03, .65, 0x58f0ff]],
+  staff: [[.07, .07, 1.5, 0, 0, .25, 0x6b4a2f], [.18, .18, .18, 0, 0, 1.05, 0x58f0ff]],
+};
+const weapons = { none: 0, ...sprites, ...solids };
 function equip(side, kind) {
   const wrist = bones[side + 'Wrist'];
   const old = wrist.getObjectByName('weapon');
   if (old) wrist.remove(old);
   const g = new THREE.Group();
   g.name = 'weapon';
-  g.position.y = -0.1;
-  for (const [w, h, d, y, z, c] of weapons[kind]) box(g, w, h, d, 0, y, z, c);
+  g.position.y = -0.08;
+  g.rotation.x = (tilt[kind] || 0) * Math.PI / 180;
+  const art = sprites[kind];
+  if (art) art.map.forEach((row, j) => [...row].forEach((ch, i) => {
+    if (INK[ch] !== undefined) box(g, PX, PX, PX, 0, (art.grip[1] - j) * PX, (i - art.grip[0]) * PX, INK[ch]);
+  }));
+  for (const [w, h, d, x, y, z, c] of solids[kind] || []) box(g, w, h, d, x, y, z, c);
   wrist.add(g);
 }
 
